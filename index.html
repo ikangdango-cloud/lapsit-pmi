@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Generator Lapsit Awal PMI — Kobo</title>
+<style>
+:root{--red:#d71920;--blue:#0b2d63}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#eef1f5;color:#111}
+header{background:var(--blue);color:#fff;padding:14px 18px}header h1{margin:0;font-size:21px}header p{margin:5px 0 0;font-size:12px}
+.app{display:grid;grid-template-columns:390px 1fr;gap:14px;max-width:1500px;margin:14px auto;padding:0 12px}
+.panel{background:#fff;border-radius:10px;box-shadow:0 2px 10px #0001;padding:14px;height:max-content}
+h2{font-size:14px;color:var(--blue);border-bottom:2px solid var(--blue);padding-bottom:6px;margin:0 0 10px}
+label{display:block;font-size:11px;font-weight:700;margin-top:8px}input,select{width:100%;padding:8px;border:1px solid #cbd2da;border-radius:5px;font-size:12px}
+button{border:0;border-radius:6px;padding:10px 12px;font-weight:700;cursor:pointer;margin-top:10px}.primary{background:var(--red);color:#fff}.secondary{background:var(--blue);color:#fff}.muted{background:#e8edf3;color:#17325d}
+.actions{display:flex;gap:7px;flex-wrap:wrap}.status{font-size:11px;background:#f5f7fa;border:1px solid #dde2e8;border-radius:6px;padding:8px;margin-top:10px;line-height:1.45}.warn{color:#8a5200}.ok{color:#146b2d}.err{color:#a60000}
+#paper{background:#fff;width:min(100%,794px);aspect-ratio:210/297;margin:0 auto;box-shadow:0 3px 18px #0002;overflow:hidden}#svg{width:100%;height:100%;display:block}
+.note{font-size:10px;color:#5d6670;line-height:1.4;margin-top:9px}
+@media(max-width:900px){.app{grid-template-columns:1fr}#paper{width:100%}}
+</style>
+</head>
+<body>
+<header><h1>Generator Laporan Situasi PMI — Lapsit Awal</h1><p>KoboToolbox → backend Vercel → ambil submission → preview → PNG A4.</p></header>
+<div class="app">
+<section class="panel">
+<h2>1. Koneksi KoboToolbox</h2>
+<div class="badge">Asset UID: aSafcnzt82zyUL8gUZ9pcy</div>
+<p class="note">Koneksi Kobo dilakukan melalui <b>/api/kobo</b>. API Key disimpan aman sebagai Environment Variable di Vercel.</p>
+<button class="secondary" onclick="loadKobo()">🔄 Ambil Data Lapsit Awal</button>
+<div id="status" class="status">Belum terhubung.</div>
+
+<h2 style="margin-top:16px">2. Pilih Submission</h2>
+<select id="submission" onchange="applySelected()"><option value="">— belum ada data —</option></select>
+
+<h2 style="margin-top:16px">3. Override / Cek Data</h2>
+<label>Jenis Bencana</label><input id="jenis_bencana" value="Gempa Bumi">
+<label>Kabupaten</label><input id="kabupaten">
+<label>Kecamatan</label><input id="kecamatan">
+<label>Desa/Kelurahan</label><input id="desa">
+<label>Tanggal Kejadian</label><input id="tanggal">
+<label>Waktu Update</label><input id="waktu_update">
+<label>Gambaran Situasi</label><input id="situasi">
+<label>Keterangan Akses</label><input id="akses">
+<div class="actions">
+<button class="primary" onclick="render()">↻ Preview</button>
+<button class="secondary" onclick="downloadPNG()">⬇ Export PNG</button>
+<button class="muted" onclick="window.print()">🖨 Cetak/PDF</button>
+</div>
+<p class="note"><b>Keamanan:</b> untuk tahap uji lokal, token dimasukkan di browser. Jika generator nanti dipasang di Vercel/GitHub, token sebaiknya dipindahkan ke backend/server-side agar tidak terlihat oleh pengguna.</p>
+</section>
+<section><div id="paper"><svg id="svg" viewBox="0 0 794 1123" xmlns="http://www.w3.org/2000/svg"></svg></div></section>
+</div>
+
+<script>
+let submissions=[];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'-').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const n=v=>{let x=Number(v);return Number.isFinite(x)?x.toLocaleString('id-ID'):'-'};
+function first(o,keys,def='-'){for(const k of keys){if(o && o[k]!==undefined && o[k]!==null && o[k]!=='')return o[k]}return def}
+function flattenKobo(item){
+  const x=item||{};
+  return {
+    raw:x,
+    laporan_ke:first(x,['laporan_ke']),
+    jenis_bencana:first(x,['jenis_bencana','jenis_kejadian'],'Gempa Bumi'),
+    kabupaten:first(x,['kabupaten_lokasi','kabupaten']),
+    kecamatan:first(x,['kecamatan_lokasi','kecamatan']),
+    desa:first(x,['desa_lokasi','desa_kelurahan','desa']),
+    tanggal:first(x,['tanggal_kejadian']),
+    waktu_update:first(x,['waktu_update','_submission_time']),
+    situasi:first(x,['gambaran_situasi']),
+    akses:first(x,['keterangan_akses']),
+    kk:first(x,['kk_terdampak','jumlah_kk_terdampak'],0),
+    jiwa:first(x,['jiwa_terdampak','jumlah_jiwa_terdampak'],0),
+    luka_berat:first(x,['luka_berat'],0),
+    luka_ringan:first(x,['luka_ringan'],0),
+    meninggal:first(x,['meninggal'],0),
+    hilang:first(x,['hilang'],0),
+    mengungsi:first(x,['mengungsi'],0),
+    rrb:first(x,['rumah_rusak_berat'],0),
+    rrs:first(x,['rumah_rusak_sedang'],0),
+    rrr:first(x,['rumah_rusak_ringan'],0),
+    hanyut:first(x,['rumah_hanyut'],0),
+    terendam:first(x,['rumah_terendam'],0),
+    sekolah:first(x,['sekolah'],0),
+    ibadah:first(x,['tempat_ibadah','ibadah'],0),
+    faskes:first(x,['fasilitas_kesehatan','faskes'],0),
+    pasar:first(x,['pasar'],0),
+    pemda:first(x,['gedung_pemerintah','pemda'],0),
+    jembatan:first(x,['jembatan'],0),
+    darah_a:first(x,['stok_darah_a','darah_a'],0),
+    darah_b:first(x,['stok_darah_b','darah_b'],0),
+    darah_o:first(x,['stok_darah_o','darah_o'],0),
+    darah_ab:first(x,['stok_darah_ab','darah_ab'],0)
+  };
+}
+async function loadKobo(){
+  const st=$('status');
+  st.textContent='Mengambil data dari Kobo...';
+  try{
+    const r=await fetch('/api/kobo');
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+    submissions=j.results||[];
+    const sel=$('submission');
+    sel.innerHTML='<option value="">— pilih submission —</option>';
+    submissions.forEach((x,i)=>{const f=flattenKobo(x),o=document.createElement('option');o.value=i;o.textContent=(f.tanggal||'Tanpa tanggal')+' | '+(f.kabupaten||'-')+' | '+(f.laporan_ke||'Lapsit Awal')+' | '+(x._id||x._uuid||i);sel.appendChild(o)});
+    st.innerHTML='<span class="ok">Berhasil mengambil '+submissions.length+' submission kandidat Lapsit Awal.</span>';
+    if(submissions.length){sel.value='0';applySelected()}
+  }catch(e){st.innerHTML='<span class="err">Gagal mengambil data: '+esc(e.message)+'</span>'}
+}
+function setv(id,v){$(id).value=(v===undefined||v===null||v==='')?'':v}
+function applySelected(){
+  const i=Number($('submission').value);if(!Number.isFinite(i)||!submissions[i])return;
+  const f=flattenKobo(submissions[i]);
+  for(const k of Object.keys(f)) if($(k)) setv(k,f[k]);
+  render();
+}
+function box(x,y,w,h,title,color='#0b2d63'){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" stroke="#b9c1cb"/><rect x="${x}" y="${y}" width="${w}" height="25" fill="${color}"/><text x="${x+w/2}" y="${y+17}" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">${esc(title)}</text>`}
+function wrap(text,x,y,w,size=9,line=12,max=6){text=String(text||'-');let words=text.split(/\s+/),lines=[],cur='';for(const word of words){let t=cur?cur+' '+word:word;if(t.length>Math.max(10,Math.floor(w/(size*.52)))&&cur){lines.push(cur);cur=word}else cur=t}if(cur)lines.push(cur);return lines.slice(0,max).map((l,i)=>`<text x="${x}" y="${y+i*line}" font-size="${size}">${esc(l)}</text>`).join('')}
+function row(y,l,v){return `<text x="368" y="${y}" font-size="8.5">${esc(l)}</text><text x="762" y="${y}" text-anchor="end" font-size="8.5" font-weight="700">${esc(v)}</text><line x1="362" y1="${y+5}" x2="770" y2="${y+5}" stroke="#ddd"/>`}
+function render(){
+let s=`<rect width="794" height="1123" fill="#fff"/><rect x="10" y="8" width="774" height="4" fill="#d71920"/>`;
+s+=`<text x="28" y="50" font-size="24" font-weight="700" fill="#d71920">✚</text><text x="28" y="69" font-size="8" font-weight="700">PALANG MERAH</text><text x="28" y="80" font-size="8" font-weight="700">INDONESIA</text>`;
+s+=`<text x="397" y="51" text-anchor="middle" font-size="29" font-weight="800">LAPORAN SITUASI</text><rect x="304" y="60" width="186" height="27" rx="4" fill="#d71920"/><text x="397" y="79" text-anchor="middle" fill="#fff" font-size="14" font-weight="800">LAPSIT AWAL</text>`;
+s+=`<rect x="612" y="20" width="160" height="78" fill="#fafafa" stroke="#999" stroke-dasharray="5 3"/><text x="692" y="58" text-anchor="middle" font-size="10" fill="#777">FOTO KEJADIAN</text><text x="692" y="73" text-anchor="middle" font-size="8" fill="#999">UTAMA</text>`;
+s+=`<rect x="18" y="108" width="574" height="92" fill="#fff" stroke="#bbb"/>`;
+s+=`<text x="28" y="128" font-size="9" font-weight="700">KEJADIAN</text><text x="130" y="128" font-size="9">: ${esc(val('jenis_bencana'))}</text><text x="28" y="151" font-size="9" font-weight="700">LOKASI</text><text x="130" y="151" font-size="9">: ${esc(val('desa'))}, ${esc(val('kecamatan'))}, ${esc(val('kabupaten'))}</text><text x="28" y="174" font-size="9" font-weight="700">TANGGAL</text><text x="130" y="174" font-size="9">: ${esc(val('tanggal'))}</text><text x="310" y="128" font-size="9" font-weight="700">LAPORAN</text><text x="410" y="128" font-size="9">: LAPSIT AWAL</text><text x="310" y="151" font-size="9" font-weight="700">UPDATE</text><text x="410" y="151" font-size="9">: ${esc(val('waktu_update'))}</text>`;
+s+=box(18,212,330,245,'GAMBARAN UMUM');s+=`<text x="28" y="257" font-size="10" font-weight="700">SITUASI</text>`+wrap(val('situasi'),28,275,308,9,12,9)+`<text x="28" y="373" font-size="10" font-weight="700">KETERANGAN AKSES</text>`+wrap(val('akses'),28,391,308,9,12,6);
+s+=box(356,212,420,465,'DAMPAK','#d71920');s+=`<text x="368" y="255" font-size="9" font-weight="700">DAMPAK</text><text x="762" y="255" text-anchor="end" font-size="9" font-weight="700">JUMLAH</text>`;
+let y=275;const impact=[['A. KORBAN TERDAMPAK',''],['KK Terdampak',n(val('kk'))+' KK'],['Jiwa Terdampak',n(val('jiwa'))+' Jiwa'],['B. KORBAN JIWA / LUKA / MENGUNGSI',''],['Luka Berat',n(val('luka_berat'))+' Jiwa'],['Luka Ringan',n(val('luka_ringan'))+' Jiwa'],['Meninggal',n(val('meninggal'))+' Jiwa'],['Hilang',n(val('hilang'))+' Jiwa'],['Mengungsi',n(val('mengungsi'))+' Jiwa'],['C. KERUSAKAN RUMAH',''],['Rumah Rusak Berat',n(val('rrb'))+' Unit'],['Rumah Rusak Sedang',n(val('rrs'))+' Unit'],['Rumah Rusak Ringan',n(val('rrr'))+' Unit'],['Rumah Hanyut',n(val('hanyut'))+' Unit'],['Rumah Terendam',n(val('terendam'))+' Unit'],['D. FASILITAS SOSIAL / UMUM',''],['Sekolah',n(val('sekolah'))+' Unit'],['Tempat Ibadah',n(val('ibadah'))+' Unit'],['Fasilitas Kesehatan',n(val('faskes'))+' Unit'],['Pasar',n(val('pasar'))+' Unit'],['Gedung Pemerintah',n(val('pemda'))+' Unit'],['Jembatan',n(val('jembatan'))+' Unit']];
+impact.forEach(a=>{if(!a[1]){s+=`<rect x="362" y="${y-11}" width="408" height="20" fill="#f8e7e7"/><text x="368" y="${y+3}" font-size="8.5" font-weight="700">${esc(a[0])}</text>`}else{s+=row(y,a[0],a[1]);y+=18}y+=18});
+s+=box(18,470,330,215,'PENGUNGSIAN');s+=`<text x="28" y="510" font-size="8">Data repeat pengungsian akan dimasukkan pada tahap berikutnya.</text><text x="28" y="550" font-size="9" font-weight="700">TOTAL JIWA MENGUNGSI</text><text x="300" y="550" text-anchor="end" font-size="10" font-weight="700">${n(val('mengungsi'))}</text>`;
+s+=box(18,698,500,170,'MOBILISASI SUMBER DAYA PMI');s+=`<text x="28" y="735" font-size="9" font-weight="700">PERSONEL</text><text x="28" y="757" font-size="8">Data akan diambil dari repeat/personel Kobo.</text><text x="28" y="790" font-size="9" font-weight="700">PERALATAN</text><text x="28" y="812" font-size="8">Data akan diambil dari bagian mobilisasi Kobo.</text>`;
+s+=box(530,698,246,170,'GIAT PMI','#d71920');s+=`<text x="540" y="735" font-size="9" font-weight="700">LAYANAN / EVAKUASI</text><text x="540" y="757" font-size="8">Data repeat layanan akan dipetakan berikutnya.</text>`;
+s+=box(18,881,246,95,'STOK DARAH','#d71920');[['A','darah_a'],['B','darah_b'],['O','darah_o'],['AB','darah_ab']].forEach((a,i)=>{let x=28+i*58;s+=`<text x="${x+20}" y="916" text-anchor="middle" font-size="9" font-weight="700">${a[0]}</text><text x="${x+20}" y="940" text-anchor="middle" font-size="14" font-weight="700">${n(val(a[1]))}</text>`});
+s+=box(274,881,246,95,'GIAT PEMERINTAH');s+=`<text x="284" y="923" font-size="8">Data akan diambil dari Kobo.</text>`;
+s+=box(530,881,246,95,'KEBUTUHAN');s+=`<text x="540" y="923" font-size="8">Data repeat kebutuhan akan dipetakan.</text>`;
+s+=box(18,989,246,91,'PERSONIL YANG BISA DIHUBUNGI');s+=`<text x="28" y="1022" font-size="8">Data repeat kontak dari Kobo.</text>`;
+s+=box(274,989,246,91,'PETUGAS POSKO','#d71920');s+=`<text x="284" y="1022" font-size="8">Data repeat petugas posko dari Kobo.</text>`;
+s+=box(530,989,246,91,'HAMBATAN');s+=`<text x="540" y="1022" font-size="8">Data hambatan dari Kobo.</text>`;
+s+=`<text x="18" y="1102" font-size="7.5" fill="#555">Catatan: Data bersifat sementara dan dapat berubah sesuai perkembangan di lapangan.</text><text x="776" y="1102" text-anchor="end" font-size="9" font-weight="700">PMI</text>`;
+$('svg').innerHTML=s;
+}
+function val(id){return $(id).value||'-'}
+function downloadPNG(){const svg=document.getElementById('svg'),xml=new XMLSerializer().serializeToString(svg),blob=new Blob([xml],{type:'image/svg+xml;charset=utf-8'}),url=URL.createObjectURL(blob),img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);const a=document.createElement('a');a.download='Lapsit_Awal_PMI.png';a.href=c.toDataURL('image/png');a.click()};img.src=url}
+render();
+</script>
+</body></html>
